@@ -306,7 +306,7 @@ resource "aws_launch_template" "app" {
     mkdir -p /var/www/html
     echo "<h1>Terraform AWS Project</h1><p>Server: $(hostname)</p>" > /var/www/html/index.html
     cd /var/www/html
-    exec /usr/bin/python3 -m http.server 80 --bind 0.0.0.0 > /var/log/app.log 2>&1
+    nohup /usr/bin/python3 -m http.server 80 --bind 0.0.0.0 > /var/log/app.log 2>&1 &
   EOF
   )
 
