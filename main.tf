@@ -1,170 +1,11 @@
 # ==========================================
-# 1. VPC
-# ==========================================
-
-resource "aws_vpc" "main" {
-  cidr_block           = var.vpc_cidr
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-
-  tags = {
-    Name        = "${var.project_name}-vpc"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-# ==========================================
-# 2. Availability Zones
-# ==========================================
-
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
-# ==========================================
-# 3. Public Subnets
-# ==========================================
-
-resource "aws_subnet" "public_1" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.0.1.0/24"
-  availability_zone       = data.aws_availability_zones.available.names[0]
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name        = "${var.project_name}-public-subnet-1"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-resource "aws_subnet" "public_2" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.0.2.0/24"
-  availability_zone       = data.aws_availability_zones.available.names[1]
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name        = "${var.project_name}-public-subnet-2"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-# ==========================================
-# 4. Private Subnets
-# ==========================================
-
-resource "aws_subnet" "private_1" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.0.11.0/24"
-  availability_zone       = data.aws_availability_zones.available.names[0]
-  map_public_ip_on_launch = false
-
-  tags = {
-    Name        = "${var.project_name}-private-subnet-1"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-resource "aws_subnet" "private_2" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.0.12.0/24"
-  availability_zone       = data.aws_availability_zones.available.names[1]
-  map_public_ip_on_launch = false
-
-  tags = {
-    Name        = "${var.project_name}-private-subnet-2"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-# ==========================================
-# 5. Internet Gateway
-# ==========================================
-
-resource "aws_internet_gateway" "igw" {
-  vpc_id = aws_vpc.main.id
-
-  tags = {
-    Name        = "${var.project_name}-igw"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-# ==========================================
-# 6. Public Route Table
-# ==========================================
-
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.main.id
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.igw.id
-  }
-
-  tags = {
-    Name        = "${var.project_name}-public-rt"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-# ==========================================
-# 7. Public Route Table Associations
-# ==========================================
-
-resource "aws_route_table_association" "public_1" {
-  subnet_id      = aws_subnet.public_1.id
-  route_table_id = aws_route_table.public.id
-}
-
-resource "aws_route_table_association" "public_2" {
-  subnet_id      = aws_subnet.public_2.id
-  route_table_id = aws_route_table.public.id
-}
-
-# ==========================================
-# 8. Private Route Table
-# ==========================================
-
-resource "aws_route_table" "private" {
-  vpc_id = aws_vpc.main.id
-
-  tags = {
-    Name        = "${var.project_name}-private-rt"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
-}
-
-# ==========================================
-# 9. Private Route Table Associations
-# ==========================================
-
-resource "aws_route_table_association" "private_1" {
-  subnet_id      = aws_subnet.private_1.id
-  route_table_id = aws_route_table.private.id
-}
-
-resource "aws_route_table_association" "private_2" {
-  subnet_id      = aws_subnet.private_2.id
-  route_table_id = aws_route_table.private.id
-}
-
-# ==========================================
 # 10. ALB Security Group
 # ==========================================
 
 resource "aws_security_group" "alb" {
   name        = "${var.project_name}-alb-sg"
   description = "Allow HTTP traffic to the load balancer"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = module.vpc.vpc_id
 
   ingress {
     description = "HTTP from internet"
@@ -196,7 +37,7 @@ resource "aws_security_group" "alb" {
 resource "aws_security_group" "app" {
   name        = "${var.project_name}-app-sg"
   description = "Application instances"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = module.vpc.vpc_id
 
   tags = {
     Name        = "${var.project_name}-app-sg"
@@ -226,8 +67,8 @@ resource "aws_lb" "main" {
   security_groups = [aws_security_group.alb.id]
 
   subnets = [
-    aws_subnet.public_1.id,
-    aws_subnet.public_2.id
+    module.vpc.public_subnet_ids[0],
+    module.vpc.public_subnet_ids[1]
   ]
 
   tags = {
@@ -245,7 +86,7 @@ resource "aws_lb_target_group" "app" {
   name        = "${var.project_name}-tg"
   port        = 80
   protocol    = "HTTP"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = module.vpc.vpc_id
   target_type = "instance"
 
   health_check {
@@ -340,8 +181,8 @@ resource "aws_autoscaling_group" "app" {
   health_check_grace_period = 180
 
   vpc_zone_identifier = [
-    aws_subnet.private_1.id,
-    aws_subnet.private_2.id
+    module.vpc.private_subnet_ids[0],
+    module.vpc.private_subnet_ids[1]
   ]
 
   target_group_arns = [aws_lb_target_group.app.arn]
@@ -370,4 +211,13 @@ resource "aws_autoscaling_group" "app" {
   }
 
   depends_on = [aws_lb_listener.http]
+}
+
+
+module "vpc" {
+  source = "./modules/vpc"
+
+  vpc_cidr     = var.vpc_cidr
+  project_name = var.project_name
+  environment  = var.environment
 }
