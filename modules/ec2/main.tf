@@ -7,15 +7,13 @@ resource "aws_security_group" "app" {
   description = "Application instances"
   vpc_id      = var.vpc_id
 
-  tags = {
-    Name        = "${var.project_name}-app-sg"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
+  tags = merge(var.common_tags, {
+    Name = "${var.project_name}-app-sg"
+  })
 }
 
 # ==========================================
-# 2. Allow HTTP traffic from ALB
+# 2. Allow HTTP Traffic from ALB
 # ==========================================
 
 resource "aws_vpc_security_group_ingress_rule" "app_http" {
@@ -49,9 +47,12 @@ resource "aws_launch_template" "app" {
   user_data = base64encode(<<-EOF
     #!/bin/bash
     set -eu
+
     test -x /usr/bin/python3
     mkdir -p /var/www/html
+
     echo "<h1>Terraform AWS Project</h1><p>Server: $(hostname)</p>" > /var/www/html/index.html
+
     cd /var/www/html
     nohup /usr/bin/python3 -m http.server 80 --bind 0.0.0.0 > /var/log/app.log 2>&1 &
   EOF
@@ -60,18 +61,14 @@ resource "aws_launch_template" "app" {
   tag_specifications {
     resource_type = "instance"
 
-    tags = {
-      Name        = "${var.project_name}-app"
-      Environment = var.environment
-      ManagedBy   = "Terraform"
-    }
+    tags = merge(var.common_tags, {
+      Name = "${var.project_name}-app"
+    })
   }
 
-  tags = {
-    Name        = "${var.project_name}-lt"
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
+  tags = merge(var.common_tags, {
+    Name = "${var.project_name}-lt"
+  })
 }
 
 # ==========================================
@@ -95,22 +92,15 @@ resource "aws_autoscaling_group" "app" {
     version = "$Latest"
   }
 
-  tag {
-    key                 = "Name"
-    value               = "${var.project_name}-app"
-    propagate_at_launch = true
-  }
+  dynamic "tag" {
+    for_each = merge(var.common_tags, {
+      Name = "${var.project_name}-app"
+    })
 
-  tag {
-    key                 = "Environment"
-    value               = var.environment
-    propagate_at_launch = true
+    content {
+      key                 = tag.key
+      value               = tag.value
+      propagate_at_launch = true
+    }
   }
-
-  tag {
-    key                 = "ManagedBy"
-    value               = "Terraform"
-    propagate_at_launch = true
-  }
-
 }

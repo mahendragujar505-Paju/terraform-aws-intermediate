@@ -8,6 +8,7 @@ module "vpc" {
   vpc_cidr     = var.vpc_cidr
   project_name = var.project_name
   environment  = var.environment
+  common_tags  = local.common_tags
 }
 
 # ==========================================
@@ -22,6 +23,7 @@ module "alb" {
   vpc_id            = module.vpc.vpc_id
   vpc_cidr          = var.vpc_cidr
   public_subnet_ids = module.vpc.public_subnet_ids
+  common_tags       = local.common_tags
 }
 
 # ==========================================
@@ -37,6 +39,7 @@ module "ec2" {
   private_subnet_ids    = module.vpc.private_subnet_ids
   alb_security_group_id = module.alb.alb_security_group_id
   target_group_arn      = module.alb.target_group_arn
+  common_tags           = local.common_tags
 
   depends_on = [module.alb]
 }

@@ -27,3 +27,8 @@ variable "target_group_arn" {
   description = "ALB target group ARN"
   type        = string
 }
+
+variable "common_tags" {
+  description = "Common tags for AWS resources"
+  type        = map(string)
+}

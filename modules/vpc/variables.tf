@@ -12,3 +12,8 @@ variable "environment" {
   description = "Deployment environment"
   type        = string
 }
+
+variable "common_tags" {
+  description = "Common tags for AWS resources"
+  type        = map(string)
+}
